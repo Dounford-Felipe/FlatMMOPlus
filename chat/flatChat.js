@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         FlatChat
 // @namespace    com.dounford.flatmmo.flatChat
-// @version      2.5.1.1
+// @version      2.5.1.2
 // @description  Better chat for FlatMMO
 // @author       Dounford
 // @license      MIT
 // @match        *://flatmmo.com/play.php*
 // @grant        none
-// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js?anticache=20261024
+// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js?anticache=20261031
 // @require      https://cdnjs.cloudflare.com/ajax/libs/anchorme/2.1.2/anchorme.min.js
 // ==/UserScript==
 
@@ -2129,7 +2129,9 @@
 			if (data.tag && data.tag !== "none") {
 				let tag = document.createElement("span");
 
+				//Temporary fix, I will have these ifs here instead of using the ternary just to make sure it won't break when Smitty fix it on vanilla
 				if (data.tag === "investor_plus") data.tag = "investor-plus"
+				if (data.tag === "investor_gold") data.tag = "investor-gold"
 
 				tag.innerText = data.tag === "investor-gold" ? "GOLD INVESTOR" : data.tag === "investor-plus" ? "INVESTOR" : data.tag === "moderator" ? "MOD" : data.tag.toUpperCase();
 
