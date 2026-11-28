@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FlatChat
 // @namespace    com.dounford.flatmmo.flatChat
-// @version      2.5.1.2
+// @version      2.5.2
 // @description  Better chat for FlatMMO
 // @author       Dounford
 // @license      MIT
@@ -22,6 +22,7 @@
 	 * @property {string} color
 	 * @property {string} message
 	 * @property {boolean} yell
+	 * @property {null | "sent" | "received"} pm
 	 */
 
 	//Which css variable corresponds to each color
@@ -414,7 +415,7 @@
 			super("flatChat", {
 				about: {
 					name: "FlatChat",
-					version: "2.5.1.1",
+					version: "2.5.2",
 					author: "Liam",
 					description: "Improved chat for FlatMMO"
 				},
@@ -745,7 +746,7 @@
 				data.color = "server"
 			};
 
-			if (data.color === "pink" && data.message.startsWith("[PM")) {
+			if (FlatMMOPlus.version < "1.6" && data.color === "pink" && data.message.startsWith("[PM")) {
 				let match = data.message.match(/\[PM (?:to|from) (.*?)\](.*)/);
 				if (match) {
 					if (data.message.startsWith("[PM to")) {
@@ -773,6 +774,34 @@
 					this.showServerMessage(data);
 					return
 				}
+				this.showMessage(data);
+			} else {
+				this.messagesWaiting.push(data);
+			}
+		}
+
+		/**
+		 * @param {ChatData} data
+		 */
+		onPM(data) {
+			if (data.pm === "sent") {
+				data.color = "pmSent";
+			} else {
+				data.color = "pmReceived";
+			}
+
+			if (this.config.ignoredPlayers.includes(data.username)) {
+				return
+			}
+
+			if (this.config["alwaysTabsPM"] && !this.channels["private_" + data.username]) {
+				this.newChannel(data.username, true)
+			}
+			const privateChannel = "private_" + data.username
+			data.channel = this.channels[privateChannel] ? privateChannel : "channel_" + this.config.defaultPmChat;
+			this.lastPM = data.username;
+
+			if (FlatMMOPlus.loggedIn) {
 				this.showMessage(data);
 			} else {
 				this.messagesWaiting.push(data);

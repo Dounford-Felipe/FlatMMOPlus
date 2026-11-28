@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         FlatMMOPlus
 // @namespace    com.dounford.flatmmo
-// @version      1.5.7
+// @version      1.6
 // @description  FlatMMO plugin framework
 // @author       Dounford adapted from Anwinity IPP
 // @match        *://flatmmo.com/play.php*
@@ -10,7 +10,7 @@
 
 (function () {
 	'use strict';
-	const VERSION = "1.5.7";
+	const VERSION = "1.6";
 
 	Set.prototype.some = function (predicate) {
 		for (const item of this) {
@@ -1530,12 +1530,6 @@
 			this.loadPluginConfigs(plugin.id);
 			plugin.onLogin();
 		}
-
-		this.forEachPlugin((p) => {
-			if (typeof p.onPluginLoad === "function") {
-				p.onPluginLoad(plugin);
-			}
-		});
 	}
 
 	FlatMMOPlus.prototype.forEachPlugin = function (f) {
@@ -1622,7 +1616,8 @@
 					sigil: split[2],
 					color: split[3],
 					message: split[4],
-					yell: true
+					yell: true,
+					pm: null
 				}
 				this.onChat(chatData);
 			} else if (data.startsWith("CHAT_LOCAL_MESSAGE=")) {
@@ -1633,13 +1628,32 @@
 					message = sender;
 					sender = "";
 				}
+				if (split[0] === "pink" && message.startsWith("[PM ")) {
+					const closeIdx = message.indexOf("] ");
+					if (closeIdx !== -1) {
+						const isTo = message.startsWith("to ", 4);
+						const nameStart = isTo ? 7 : 9;
+						const chatData = {
+							username: message.slice(nameStart, closeIdx).replaceAll(" ", "_"),
+							tag: "none",
+							sigil: "none",
+							color: "white",
+							message: message.slice(closeIdx + 2),
+							yell: false,
+							pm: isTo ? "sent" : "received"
+						}
+						this.onPM(chatData);
+						return;
+					}
+				}
 				const chatData = {
 					username: sender,
 					tag: "none",
 					sigil: "none",
 					color: split[0],
 					message: message,
-					yell: true
+					yell: true,
+					pm: null
 				}
 				this.onChat(chatData);
 
@@ -1652,7 +1666,8 @@
 					sigil: split[2],
 					color: split[3],
 					message: split[4],
-					yell: false
+					yell: false,
+					pm: null
 				}
 				this.onChat(chatData);
 			} else if (data.startsWith("REFRESH_PLAYER_HP_BAR=")) {
@@ -1793,6 +1808,18 @@
 		this.forEachPlugin((plugin) => {
 			if (typeof plugin.onChat === "function") {
 				plugin.onChat(data);
+			}
+		});
+	}
+
+	FlatMMOPlus.prototype.onPM = function (data) {
+		if (this.debug) {
+			console.log(`FM+ onPM`, data);
+		}
+		if (!this.loggedIn) return;
+		this.forEachPlugin((plugin) => {
+			if (typeof plugin.onPM === "function") {
+				plugin.onPM(data);
 			}
 		});
 	}
