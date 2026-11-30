@@ -1073,6 +1073,12 @@
 		}
 	}
 
+	/**
+	 * 
+	 * @param {string} id 
+	 * @param {boolean} dirty 
+	 * @param {string} configId 
+	 */
 	FlatMMOPlus.prototype.setPluginConfigUIDirty = function (id, dirty, configId) {
 		if (typeof id !== "string" || typeof dirty !== "boolean") {
 			throw new TypeError("FlatMMOPlus.setPluginConfigUIDirty takes the following arguments: (id:string, dirty:boolean)");

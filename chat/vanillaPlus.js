@@ -7,22 +7,25 @@
 // @license      MIT
 // @match        *://flatmmo.com/play.php*
 // @grant        none
-// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js
+// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js?anticache=20261128
+// @require      https://cdnjs.cloudflare.com/ajax/libs/anchorme/2.1.2/anchorme.min.js
 // ==/UserScript==
 
 (function () {
 	'use strict';
 
 	/**
- * @typedef {Object} ChatData
- * @property {string} username
- * @property {string} tag
- * @property {string} sigil
- * @property {string} color
- * @property {string} message
- * @property {boolean} yell
- * @property {null | "sent" | "received"} pm
- */
+	 * Formatted Chat message sent by FMP
+	 * @typedef {Object} ChatData
+	 * @property {string} username
+	 * @property {string} tag
+	 * @property {string} sigil
+	 * @property {string} color
+	 * @property {string} message
+	 * @property {boolean} yell
+	 * @property {string} channel
+	 * @property {null | "sent" | "received"} pm
+	*/
 
 	/**
 	 * @typedef {Object} Channel
@@ -236,40 +239,19 @@
 					case "fontSize": {
 						this.fcElement.querySelector("#flatChatChannels").style.setProperty("--fc-messageFontSize", this.config.fontSize + "rem");
 					} break;
-					case "theme": {
-						this.fcElement.classList.forEach(className => {
-							if (className.startsWith("flatChatTheme-")) {
-								this.fcElement.classList.remove(className);
-							}
-						})
-						this.fcElement.classList.add("flatChatTheme-" + this.config.theme);
-					} break;
 					case "pingChat": {
 						if (this.config.pingChat) {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']").classList.remove("displaynone")
-						} else {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']").classList.add("displaynone")
+							this.channels.channel_pings.div.classList.remove("displaynone");
+							return;
 						}
+						this.channels.channel_pings.div.classList.add("displaynone");
 					} break;
 					case "defaultPmChat": {
 						if (this.config.defaultPmChat === "whisper") {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']").classList.remove("displaynone")
-						} else {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']").classList.add("displaynone")
+							this.channels.channel_whisper.div.classList.remove("displaynone");
+							return;
 						}
-					} break;
-					case "chatWidth": {
-						this.fcElement.style.setProperty("--fc-chatWidth", this.config.chatWidth + "%");
-					} break;
-					case "chatHeight": {
-						this.fcElement.style.setProperty("--fc-chatHeight", this.config.chatHeight + "px");
-					} break;
-					case "chatPosition": {
-						this.configurePosition()
-					} break;
-					case "hideCloseBtn": {
-						const closeBtn = this.fcElement.querySelector("#flatChatCloseBtn");
-						closeBtn.style.display = this.config.hideCloseBtn ? "none" : "";
+						this.channels.channel_whisper.div.classList.add("displaynone")
 					} break;
 					case "chatOpacity": {
 						this.fcElement.style.setProperty("--fc-chatOpacity", this.config.chatOpacity / 100);
@@ -297,7 +279,6 @@
 				}
 			})
 		}
-
 
 		onLogin() {
 			this.removeOriginalChat();
@@ -553,6 +534,7 @@
 			chat_ele.placeholder = `${Globals.local_username}: `;
 			chat_ele.style.pointerEvents = "none";
 
+			/** @type {HTMLDivElement} */
 			const channelsDiv = this.fcElement.querySelector("#flatChatChannels");
 
 			channelsDiv.onwheel = (event) => {
@@ -604,8 +586,6 @@
 			}, true)
 		}
 
-
-
 		defineCommands() {
 			window.FlatMMOPlus.registerCustomChatCommand(["players", "who"], (command, data = '') => {
 				if (this.currentChannel === "channel_global") {
@@ -616,18 +596,6 @@
 					FlatMMOPlus.showWarning(`${this.currentChannel.slice(8)} & ${Globals.local_username}`, "white");
 				}
 			}, `Show all players in room or global.`);
-
-			window.FlatMMOPlus.registerCustomChatCommand("detach", (command, data = '') => {
-				if (this.config.chatPosition === "detached") {
-					this.config.chatPosition = "bottomRight";
-					this.saveConfig();
-					this.reattach();
-				} else {
-					this.config.chatPosition = "detached";
-					this.saveConfig();
-					this.detach();
-				}
-			}, "Detach/Reattach the chat from the window");
 
 			//Pm will only open a tab if a message is not specified
 			window.FlatMMOPlus.registerCustomChatCommand("pm", (command, data = '') => {
@@ -707,6 +675,11 @@
 			}, `Closes a chat tab.<br><b>Usage:</b>/leave <channel (optional)>`);
 		}
 
+		/**
+		 * 
+		 * @param {string} channel 
+		 * @param {boolean} isPrivate 
+		 */
 		newChannel(channel, isPrivate) {
 			const channelName = (isPrivate ? "private_" : "channel_") + channel;
 			if (this.channels[channelName]) { return };
@@ -740,7 +713,7 @@
 			}
 
 			if (isPrivate) {
-				channelDiv.insertAdjacentHTML("beforeend",`
+				channelDiv.insertAdjacentHTML("beforeend", `
 				<div class="fc-lvlUpMessages"><strong>${this.getDateStr()}</strong><span>New chat with ${channel}</span></div>`)
 				//Removes pms from default pm chat and send to the new channel
 				this.fcElement.querySelectorAll(`[data-channel=${this.config.defaultPmChat}] .fc-pmReceivedMessages,.fc-pmSentMessages`).forEach(el => {
@@ -753,6 +726,10 @@
 			this.saveChannels();
 		}
 
+		/**
+		 * 
+		 * @param {string} channel 
+		 */
 		closeChannel(channel) {
 			const oldChannel = channel || this.currentChannel;
 			if (this.defaultChannels.has(oldChannel)) {
@@ -813,6 +790,11 @@
 			});
 		}
 
+		/**
+		 * 
+		 * @param {string} channel 
+		 * @param {boolean} isPrivate 
+		 */
 		switchChannel(channel, isPrivate) {
 			const input = this.fcElement.querySelector("#flatChatInput");
 			//remove old
@@ -850,6 +832,11 @@
 			}
 		}
 
+		/**
+		 * 
+		 * @param {WheelEvent} e 
+		 * @returns 
+		 */
 		scrollChannel(e) {
 			//Zoom in/out chat messages
 			if (e.shiftKey) {
@@ -866,6 +853,11 @@
 			}
 		}
 
+		/**
+		 * 
+		 * @param {"watchedWords" | "ignoredWords" | "watchedPlayers" | "ignoredPlayers"} type 
+		 * @param {string} word 
+		 */
 		watchIgnorePlayersWords(type, word) {
 			//type can be watchedWords, ignoredWords, watchedPlayers, ignoredPlayers
 			//Warning first because of the ignoredWord list
@@ -874,6 +866,10 @@
 			this.saveConfig();
 		}
 
+		/**
+		 * 
+		 * @param {string} channel 
+		 */
 		updateUnread(channel) {
 			if (channel !== this.currentChannel) {
 				const unreadMessages = ++this.channels[channel].unreadMessages;
@@ -883,20 +879,13 @@
 			}
 		}
 
-		//Server messages don't require some of the checks, most is the same as user messages, but I think it is better to have them as different functions now
+		/**
+		 * Server messages don't require some of the checks, most is the same as user messages, but I think it is better to have them as different functions now
+		 * @param {ChatData} data 
+		 * @param {boolean} html 
+		 * @returns 
+		 */
 		showServerMessage(data, html = false) {
-			// data = {
-			//     username: "",
-			//     tag: "none",
-			//     sigil: "none",
-			//     color: "white",
-			//     message: "oi gente",
-			//     yell: false,
-			//     channel: "channel_local"
-			//     channel: "private_dounford"
-			//     usernameColor: "red"
-			// }
-
 			//If for some reason the channel does not exist
 			if (!data.channel in this.channels) {
 				data.channel = "channel_local"
@@ -904,22 +893,9 @@
 
 			let message = data.message;
 
-			for (const not in textToNotification) {
-				if (message.includes(textToNotification[not].blocked)) {
-					this.updateNotification(message, not);
-					this.showNotification(not);
-					return;
-				}
-			}
-
 			let messageContainer = document.createElement('div');
 
-			if (messageColors[data.color]) {
-				messageContainer.className += " fc-" + messageColors[data.color]
-			} else {
-				//In case a color that doesn't has a variable yet is used
-				messageContainer.style.color = data.color || "white";
-			}
+			messageContainer.style.color = data.color || "white";
 
 			//Message reiceived time [12:43]
 			if (this.config.showTime) {
@@ -950,7 +926,7 @@
 
 			//If the message contains any ignored word it will ignore the message or mark as spoiler
 			if (this.config.ignoredWords.some(word => message.includes(word))) {
-				if (this.config["hideUnwanted"]) {
+				if (this.config.hideUnwanted) {
 					messageSpan.style.cursor = "pointer";
 					messageSpan.classList.add("flatChatHidden");
 					messageSpan.onclick = () => {
@@ -983,19 +959,13 @@
 			}
 		}
 
+		/**
+		 * 
+		 * @param {ChatData} data 
+		 * @param {boolean} html 
+		 * @returns 
+		 */
 		showMessage(data, html = false) {
-			// data = {
-			//     username: "dounford",
-			//     tag: "none",
-			//     sigil: "none",
-			//     color: "white",
-			//     message: "oi gente",
-			//     yell: false,
-			//     channel: "channel_local"
-			//     channel: "private_dounford"
-			//     usernameColor: "red"
-			// }
-
 			//In case there is a minimun lvl set it will ignore low level players
 			if (this.config.lvlChat !== 0 && !this.playerWithTotalLvl.has(data.username)) return;
 
@@ -1009,7 +979,7 @@
 			//This should prevent some spam to show
 			const lastSender = this.channels[data.channel]?.lastSender || "";
 			const lastMessage = this.channels[data.channel]?.lastMessage || "";
-			if (lastSender === data.username && lastMessage === data.message && !this.getConfig("showSpam")) {
+			if (lastSender === data.username && lastMessage === data.message && !this.config.showSpam) {
 				return;
 			}
 
@@ -1054,6 +1024,7 @@
 			if (data.tag && data.tag !== "none") {
 				let tag = document.createElement("span");
 
+				//TBD Check if Smitty fixed it
 				//Temporary fix, I will have these ifs here instead of using the ternary just to make sure it won't break when Smitty fix it on vanilla
 				if (data.tag === "investor_plus") data.tag = "investor-plus"
 				if (data.tag === "investor_gold") data.tag = "investor-gold"
@@ -1244,14 +1215,18 @@
 		}
 
 		//Utilities functions
-		getDateStr(timestamp) {
-			const date = timestamp ? new Date(timestamp) : new Date();
+		getDateStr() {
+			const date = new Date();
 			const hour = date.getHours() < 10 ? "0" + date.getHours() : date.getHours();
 			const min = date.getMinutes() < 10 ? "0" + date.getMinutes() : date.getMinutes();
 			const dataStr = '[' + hour + ':' + min + ']'
 			return dataStr;
 		}
 
+		/**
+		 * 
+		 * @param {string} str 
+		 */
 		toCamelCase(str) {
 			if (!str || typeof str !== 'string') {
 				return '';
@@ -1270,11 +1245,21 @@
 			return camelCaseWords.join('');
 		}
 
+		/**
+		 * 
+		 * @param {string} str 
+		 */
 		toTitleCase(str) {
 			const result = str.replace(/([A-Z])/g, " $1");
 			return result.charAt(0).toUpperCase() + result.slice(1)
 		}
 
+		/**
+		 * 
+		 * @param {string} str 
+		 * @param {number} l 
+		 * @param {string} delimiterChat 
+		 */
 		divideStringByLength(str, l, delimiterChat = " ") {
 			const strs = [];
 			while (str.length > l) {
