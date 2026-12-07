@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         FlatChat
 // @namespace    com.dounford.flatmmo.flatChat
-// @version      2.5.2
+// @version      2.5.3
 // @description  Better chat for FlatMMO
 // @author       Dounford
 // @license      MIT
 // @match        *://flatmmo.com/play.php*
 // @grant        none
-// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js?anticache=20261128
+// @require      https://update.greasyfork.org/scripts/544062/FlatMMOPlus.js?anticache=20261206
 // @require      https://cdnjs.cloudflare.com/ajax/libs/anchorme/2.1.2/anchorme.min.js
 // ==/UserScript==
 
@@ -415,7 +415,7 @@
 			super("flatChat", {
 				about: {
 					name: "FlatChat",
-					version: "2.5.2",
+					version: "2.5.3",
 					author: "Liam",
 					description: "Improved chat for FlatMMO"
 				},
@@ -557,6 +557,12 @@
 						default: false
 					},
 					{
+						id: "serverChat",
+						label: "Send all Server Messages to its own Chat Tab",
+						type: "boolean",
+						default: false
+					},
+					{
 						id: "defaultPmChat",
 						label: "Default PM Chat Tab",
 						type: "select",
@@ -640,7 +646,7 @@
 			this.fcElement = null;
 			this.detachedChat = null;
 
-			this.defaultChannels = new Set(["channel_local", "channel_global", "channel_pings", "channel_whisper"])
+			this.defaultChannels = new Set(["channel_local", "channel_global", "channel_server", "channel_pings", "channel_whisper"])
 			this.channels = {};
 			this.currentChannel = "channel_local";
 
@@ -827,16 +833,23 @@
 					} break;
 					case "pingChat": {
 						if (this.config.pingChat) {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']").classList.remove("displaynone")
+							this.channels.channel_pings.tabBtn.classList.remove("displaynone")
 						} else {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']").classList.add("displaynone")
+							this.channels.channel_pings.tabBtn.classList.add("displaynone")
+						}
+					} break;
+					case "serverChat": {
+						if (this.config.serverChat) {
+							this.channels.channel_server.tabBtn.classList.remove("displaynone")
+						} else {
+							this.channels.channel_server.tabBtn.classList.add("displaynone")
 						}
 					} break;
 					case "defaultPmChat": {
 						if (this.config.defaultPmChat === "whisper") {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']").classList.remove("displaynone")
+							this.channels.channel_whisper.tabBtn.classList.remove("displaynone")
 						} else {
-							this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']").classList.add("displaynone")
+							this.channels.channel_whisper.tabBtn.classList.add("displaynone")
 						}
 					} break;
 					case "chatWidth": {
@@ -928,6 +941,7 @@
 				background-color: var(--fc-chatBackground);
 				border-radius: 0 0 3% 3%;
 				user-select: text;
+				max-width: 1536px;
 			}
 			#flatChatExpandBtn{
 				width: 2rem;
@@ -1794,18 +1808,15 @@
 			}, `Closes a chat tab.<br><b>Usage:</b>/leave <channel (optional)>`);
 		}
 
+		/**
+		 * 
+		 * @param {string} channel 
+		 * @param {boolean} isPrivate 
+		 */
 		newChannel(channel, isPrivate) {
 			const channelName = (isPrivate ? "private_" : "channel_") + channel;
 			if (this.channels[channelName]) { return };
-			this.channels[channelName] = {
-				name: channel,
-				isPrivate,
-				autoScroll: true,
-				unreadMessages: 0,
-				inputText: "",
-				lastMessage: "",
-				lastSender: "",
-			}
+
 			const tabBtn = document.createElement("div");
 			tabBtn.className = "flatChatTab";
 			tabBtn.setAttribute("data-channel", channelName);
@@ -1817,15 +1828,32 @@
 				this.switchChannel(channel, isPrivate);
 			}
 
-			this.fcElement.querySelector("#flatChatChannels").insertAdjacentHTML("beforeend", `<div class="flatChatChannel" data-channel="${channelName}" style="display:none"></div>`);
+			const channelDiv = document.createElement("div");
+			channelDiv.className = "flatChatChannel";
+			channelDiv.setAttribute("data-channel", channelName);
+			channelDiv.style.display = "none";
+			this.fcElement.querySelector("#flatChatChannels").appendChild(channelDiv);
+
+			this.channels[channelName] = {
+				name: channel,
+				isPrivate,
+				autoScroll: true,
+				unreadMessages: 0,
+				inputText: "",
+				lastMessage: "",
+				lastSender: "",
+				tabBtn,
+				div: channelDiv
+			}
+
 			if (isPrivate) {
-				const privateChannel = this.fcElement.querySelector(`#flatChatChannels [data-channel=${channelName}]`);
-				privateChannel.insertAdjacentHTML("beforeend",`
+				channelDiv.insertAdjacentHTML("beforeend", `
 				<div class="fc-lvlUpMessages"><strong>${this.getDateStr()}</strong><span>New chat with ${channel}</span></div>`)
+				//Removes pms from default pm chat and send to the new channel
 				this.fcElement.querySelectorAll(`[data-channel=${this.config.defaultPmChat}] .fc-pmReceivedMessages,.fc-pmSentMessages`).forEach(el => {
 					const match = el.innerText.match(/(?:>|<) (?:\[[0-9][0-9]:[0-9][0-9]])?(.*?):/)
 					if (match && match[1] === channel) {
-						privateChannel.appendChild(el);
+						channelDiv.appendChild(el);
 					}
 				})
 			}
@@ -1853,7 +1881,7 @@
 		}
 
 		loadChannels() {
-			const channels = JSON.parse(localStorage.getItem("flatChat-channels") || '["channel_local","channel_global","channel_pings","channel_whisper"]');
+			const channels = JSON.parse(localStorage.getItem("flatChat-channels") || '["channel_local","channel_global", "channel_server","channel_pings","channel_whisper"]');
 
 			//It should not be possible to remove default channels, but just in case
 			this.defaultChannels.forEach(channel => {
@@ -1870,15 +1898,15 @@
 				}
 			})
 
-			if (this.config.pingChat) {
-				this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']")?.classList.remove("displaynone")
-			} else {
-				this.fcElement.querySelector(".flatChatTab[data-channel='channel_pings']")?.classList.add("displaynone")
+			//Pings, Server and Whisper chats are only shown if active
+			if (this.config.pingChat === false) {
+				this.channels.channel_pings.tabBtn.classList.add("displaynone");
 			}
-			if (this.config.defaultPmChat === "whisper") {
-				this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']")?.classList.remove("displaynone")
-			} else {
-				this.fcElement.querySelector(".flatChatTab[data-channel='channel_whisper']")?.classList.add("displaynone")
+			if (this.config.serverChat === false) {
+				this.channels.channel_server.tabBtn.classList.add("displaynone");
+			}
+			if (this.config.defaultPmChat !== "whisper") {
+				this.channels.channel_pings.tabBtn.classList.add("displaynone");
 			}
 
 			this.fcElement.querySelector(`.flatChatChannel[data-channel=channel_pings]`).addEventListener("click", async (e) => {
@@ -2001,8 +2029,10 @@
 			//     usernameColor: "red"
 			// }
 
-			//If for some reason the channel does not exist
-			if (!data.channel in this.channels) {
+			if (this.config.serverChat) {
+				data.channel = "channel_server"
+			} else if (!data.channel in this.channels) {
+				//If for some reason the channel does not exist 
 				data.channel = "channel_local"
 			}
 
